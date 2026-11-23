@@ -1,4 +1,4 @@
-// Lý thuyết và hiểu sai thường gặp: id -> [lý thuyết, [hiểu sai...]]
+// Theory and common misconceptions: id -> [theory, [misconceptions...]]
 module.exports = {
 C052:["Image là tập các layer chỉ đọc xếp chồng, build từ Dockerfile, bất biến và được gắn tag. Container là một instance đang chạy của image, có thêm một layer ghi tạm thời. Multi-stage build dùng stage SDK để restore, build, publish, rồi stage runtime (`aspnet`) chỉ copy kết quả, nên image nhỏ và ít bề mặt tấn công. Mỗi lệnh tạo một layer được cache; layer nào đổi thì các layer sau build lại, vì vậy copy csproj và restore trước khi copy source.",
  ["“Sửa file trong container là cập nhật image”: thay đổi mất khi container bị xóa.","“Đặt secret bằng ENV trong Dockerfile”: secret nằm lại trong lịch sử image, ai có image cũng đọc được."]],

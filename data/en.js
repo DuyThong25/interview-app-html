@@ -1,4 +1,4 @@
-// Bản tiếng Anh soạn sẵn: [câu hỏi, ý ngắn]
+// English text per card: [question, short answer]
 const EN = {
 C001:["What are the four principles of OOP?","Encapsulation, inheritance, polymorphism and abstraction."],
 C002:["How is an abstract class different from an interface?","An abstract class can hold state and shared code, and a class can inherit only one. An interface is a contract, and a class can implement many."],
@@ -104,7 +104,7 @@ C101:["The project needs a technology you have not used. What do you do?","Be ho
 C102:["You are busy and a new colleague needs help. How do you prioritize?","Ask how urgent it is, set a specific time, and point to the docs first."],
 };
 
-// Từ điển cách viết tiếng Anh cho các ý chính chỉ có tiếng Việt (so theo chuỗi sau norm)
+// English spellings for Vietnamese-only key points (matched after norm())
 const KP_EN = {
 "đóng gói":"encapsulat","kế thừa":"inherit","đa hình":"polymorph","trừu tượng":"abstract",
 "field":"field","một lớp":"single class","nhiều interface":"multiple interfaces","hợp đồng":"contract",
@@ -136,7 +136,7 @@ const KP_EN = {
 "không retry":"no retry","đo lại":"measure again","kéo":"pull","từng phần":"stream","tách":"separate",
 };
 
-// Sửa các chỗ còn mô phỏng sát code nội bộ
+// Per-card field overrides applied on top of seed.json
 const OVERRIDES = {
 C012:{code:"const int MaxRetry = 3;\nstatic readonly ConcurrentDictionary<string, int>\n    Counters = new();\nreadonly ILogger _logger; // gán trong constructor"},
 C023:{full:"Event loop xử lý từng tác vụ, callback của Promise chạy trong microtask. `async/await` là cách viết gọn trên Promise. Với trang MVC, biết gọi AJAX hoặc `fetch`, và gắn antiforgery token khi POST."},

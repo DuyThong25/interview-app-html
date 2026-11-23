@@ -1,4 +1,4 @@
-// Lý thuyết và hiểu sai thường gặp: id -> [lý thuyết, [hiểu sai...]]
+// Theory and common misconceptions: id -> [theory, [misconceptions...]]
 module.exports = {
 C001:["**Encapsulation** giấu dữ liệu bên trong, chỉ cho thay đổi qua method kiểm soát được, để object luôn ở trạng thái hợp lệ. **Inheritance** cho lớp con nhận lại thành viên của lớp cha, dùng cho quan hệ “là một”. **Polymorphism** là cùng một lời gọi qua kiểu cha hoặc interface nhưng chạy implementation theo kiểu thực tế lúc runtime (virtual dispatch); overload là đa hình lúc biên dịch. **Abstraction** chỉ lộ ra hợp đồng tối thiểu và ẩn chi tiết cài đặt.",
  ["“Đóng gói là để field private rồi viết getter/setter cho tất cả”: thiếu. Mục đích là bảo vệ bất biến của object; setter public cho mọi field thì không còn đóng gói.","“Kế thừa là cách chính để tái sử dụng code”: nên ưu tiên composition, vì kế thừa làm lớp con phụ thuộc chặt vào chi tiết của lớp cha."]],

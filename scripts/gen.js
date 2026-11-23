@@ -1,4 +1,4 @@
-// Gộp dữ liệu câu hỏi: seed.json + bản tiếng Anh + lý thuyết -> data.json
+// Merge seed.json, English text and theory into data.json
 const fs=require("fs"),path=require("path");
 const DATA_DIR=path.join(__dirname,"..","data");
 const seed=require(path.join(DATA_DIR,"seed.json"));
