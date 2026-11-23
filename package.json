@@ -1,0 +1,9 @@
+{
+  "name": "interview-app-html",
+  "private": true,
+  "description": "Ứng dụng luyện phỏng vấn .NET, bản HTML tĩnh deploy lên GitHub Pages",
+  "scripts": {
+    "gen": "node scripts/gen.js",
+    "build": "node scripts/gen.js && node scripts/build.js"
+  }
+}
