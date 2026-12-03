@@ -51,7 +51,7 @@ p{margin:0}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
 label.f{display:grid;gap:4px;font-size:13px;color:var(--muted);font-weight:500;min-width:0}
-select,input[type=text],textarea{width:100%;font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+select,input[type=text],input[type=number],textarea{width:100%;font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 textarea{resize:vertical;min-height:120px;line-height:1.55}
 textarea.code{font-family:var(--f-mono);font-size:13px;min-height:90px}
 button{font:inherit;font-weight:600;border-radius:8px;padding:8px 14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
@@ -139,7 +139,7 @@ function checkKeypoints(kp, answer) {
 
 /* ---------- Progress: localStorage + db ---------- */
 const LS = "interviewApp.progress", LSC = "interviewApp.cards";
-const blank = () => ({ v: 1, srs: {}, hist: [], quiz: {}, best: {}, set: { lang: "vi", group: "", noAI: false, aGroup: "", aLevel: "" }, updatedAt: 0 });
+const blank = () => ({ v: 1, srs: {}, hist: [], quiz: {}, best: {}, gon: {}, set: { lang: "vi", group: "", noAI: false, aGroup: "", aLevel: "" }, updatedAt: 0 });
 let S = blank();
 try { const j = localStorage.getItem(LS); if (j) S = Object.assign(blank(), JSON.parse(j)); } catch (e) {}
 let CUSTOM = {};
@@ -214,16 +214,23 @@ const groups = () => [...new Set(allCards().map(c => c.group).filter(Boolean))];
 const PR = { "Cao": 0, "Vừa": 1, "Thấp": 2 };
 const DEF_INT = [1, 3, 7, 14, 30, 60];
 const ints = () => Array.isArray(S.set.ints) && S.set.ints.length ? S.set.ints : DEF_INT;
-const newPerDay = () => Number.isInteger(S.set.newPerDay) && S.set.newPerDay > 0 ? S.set.newPerDay : 0; // 0 = no limit
+/* New cards per day are served before due cards until the quota is met. Default 2. 0 = no quota: new cards only appear when nothing is due */
+const newPerDay = () => Number.isInteger(S.set.newPerDay) && S.set.newPerDay >= 0 ? S.set.newPerDay : 2;
+const newToday = () => { const t = today(); return Object.values(S.srs).filter(r => r.first === t).length; };
+function pickFresh(excludeId) {
+  const g = S.set.group;
+  return shuffle(allCards().filter(c => (!g || c.group === g) && c.id !== excludeId && !S.srs[c.id])).sort((a, b) => (PR[a.prio] ?? 1) - (PR[b.prio] ?? 1))[0] || null;
+}
 function pickNext(excludeId) {
   const t = today(), g = S.set.group;
   const pool = allCards().filter(c => (!g || c.group === g) && c.id !== excludeId);
   if (!pool.length) return null;
   const due = pool.filter(c => S.srs[c.id] && S.srs[c.id].due <= t).sort((a, b) => S.srs[a.id].due < S.srs[b.id].due ? -1 : 1);
-  if (due.length) return due[0];
   const fresh = shuffle(pool.filter(c => !S.srs[c.id])).sort((a, b) => (PR[a.prio] ?? 1) - (PR[b.prio] ?? 1));
-  const newToday = Object.values(S.srs).filter(r => r.first === t).length;
-  if (fresh.length && (!newPerDay() || newToday < newPerDay())) return fresh[0];
+  const N = newPerDay(), nt = newToday();
+  if (N && nt < N && fresh.length) return fresh[0];   // today's new-card quota not met: serve a new card first
+  if (due.length) return due[0];
+  if (fresh.length && !N) return fresh[0];
   const seen = pool.filter(c => S.srs[c.id]).sort((a, b) => S.srs[a.id].due < S.srs[b.id].due ? -1 : 1);
   return seen[0] || fresh[0];
 }
@@ -345,7 +352,7 @@ function renderPractice() {
     ${lang === "en" && c.q_en ? `<p class="qen">${fmt(c.q)}</p>` : ""}${histHtml(c.id)}`;
   if (P.phase === "ask") {
     html += `<label class="f" for="answer">Câu trả lời của bạn${lang === "en" ? " (in English)" : ""}<textarea id="answer" placeholder="${lang === "en" ? "Answer as if you are talking to the interviewer…" : "Trả lời như đang nói với người phỏng vấn…"}">${esc(P.answer)}</textarea></label>
-      <div class="row"><button class="primary" id="submit">Nộp câu trả lời</button><button id="reveal">Xem đáp án luôn</button><button class="ghost" id="skip">Đổi câu khác</button><span class="hint">Ctrl + Enter để nộp</span></div>${prevHtml()}`;
+      <div class="row"><button class="primary" id="submit">Nộp câu trả lời</button><button id="reveal">Xem đáp án luôn</button><button class="ghost" id="skip">Đổi câu khác</button><button class="ghost" id="freshBtn">Lấy câu mới</button><span class="hint">Ctrl + Enter để nộp${newPerDay() ? " · Câu mới hôm nay " + Math.min(newToday(), newPerDay()) + "/" + newPerDay() : ""}</span></div>${prevHtml()}`;
   } else {
     html += `<details ${P.answer ? "" : "open"}><summary>Câu trả lời của bạn</summary><p style="white-space:pre-wrap;margin-top:6px">${esc(P.answer || "(Bạn chưa trả lời, chỉ xem đáp án.)")}</p></details>`;
   }
@@ -363,7 +370,7 @@ function resultHtml(c, lang) {
       ${blk("Nhận xét", a.nhanXet)}${blk("Lý thuyết cơ bản", a.lyThuyet)}${blk("Cách hiểu đúng", a.hieuDung)}
       ${a.nguPhap ? blk("Ngữ pháp và cách nói tự nhiên hơn", a.nguPhap) : ""}
       ${blk("Bản trả lời gọn", a.banGon)}
-      ${a.banGon ? `<div class="row"><button id="toFull">${lang === "en" ? "Thay Bản tiếng Anh soạn sẵn bằng bản này" : "Thay Ý đầy đủ bằng bản này"}</button><button class="ghost" id="toFullAdd">Thêm vào cuối</button></div><p class="hint">Lưu bản này vào đáp án mẫu để lần sau ôn, kể cả khi chấm bằng checklist. Luôn khôi phục được bản gốc.</p>` : ""}
+      ${a.banGon ? `<div class="row"><button id="toFull">${lang === "en" ? "Thay Bản tiếng Anh soạn sẵn bằng bản này" : "Đổi bản trả lời gọn"}</button><button class="ghost" id="toFullAdd">Thêm vào cuối</button></div><p class="hint">Lưu bản này vào đáp án mẫu để lần sau ôn, kể cả khi chấm bằng checklist. Luôn khôi phục được bản gốc.</p>` : ""}
       ${lang === "vi" && P.en ? `<div class="row"><button class="ghost" id="enToCard">Lưu bản tiếng Anh này vào đáp án</button></div>` : ""}
       ${lang === "vi" ? (P.en ? blk("Bản tiếng Anh", P.en) : `<div class="row"><button id="tr" ${P.enBusy ? "disabled" : ""}>${P.enBusy ? "Đang dịch…" : "Dịch sang tiếng Anh"}</button></div>`) : ""}
     </div></section>`;
@@ -376,7 +383,7 @@ function resultHtml(c, lang) {
   if (chk.length) h += `<div class="block"><h3>Ý chính (${chk.filter(x => x.hit).length}/${chk.length})</h3><ul class="check">${chk.map(x => `<li><span class="${x.hit ? "y" : "n"}">${x.hit ? "✓" : "✗"}</span><span>${fmt(x.text)}</span></li>`).join("")}</ul><p class="hint">Checklist chỉ so theo từ, nên vẫn có thể sai. Bạn tự chấm ở cuối trang.</p></div>`;
   else if (c.kp && c.kp.length) h += `<div class="block"><h3>Ý chính nên có</h3><ul class="check">${c.kp.map(a => `<li><span>•</span><span>${fmt(a[0])}</span></li>`).join("")}</ul></div>`;
   if (c.short) h += blk("Ý ngắn", c.short);
-  if (c.full) h += edBlk(c, "full", "Ý đầy đủ");
+  if (c.full) h += edBlk(c, "full", "Bản trả lời gọn");
   if (c.lt) h += blk("Lý thuyết", c.lt);
   if (c.hs && c.hs.length) h += `<div class="block"><h3>Hiểu sai thường gặp</h3><ul class="check">${c.hs.map(x => `<li><span class="n">✗</span><span>${fmt(x)}</span></li>`).join("")}</ul></div>`;
   if (c.short_en) h += edBlk(c, "short_en", "Bản tiếng Anh (soạn sẵn)");
@@ -408,13 +415,14 @@ function bindPractice() {
     $("#submit").onclick = submit;
     $("#reveal").onclick = () => { P.answer = ""; P.phase = "result"; renderPractice(); };
     $("#skip").onclick = () => newQuestion();
+    $("#freshBtn").onclick = () => { const f = pickFresh(P.card && P.card.id); if (f) newQuestion(f.id); else toast("Bạn đã luyện hết câu mới" + (S.set.group ? " trong nhóm này" : "") + "."); };
   }
   const st = $("#stop"); if (st) st.onclick = () => P.ctl && P.ctl.abort();
   const rt = $("#retry"); if (rt) rt.onclick = () => aiOn() ? runAI() : recheckAI(true);
   const gc = $("#gradeClaude"); if (gc) gc.onclick = () => runAI();
   const tr = $("#tr"); if (tr) tr.onclick = translate;
   bindExt();
-  const tgt = () => S.set.lang === "en" ? "short_en" : "full", tname = () => S.set.lang === "en" ? "Bản tiếng Anh soạn sẵn" : "Ý đầy đủ";
+  const tgt = () => S.set.lang === "en" ? "short_en" : "full", tname = () => S.set.lang === "en" ? "Bản tiếng Anh soạn sẵn" : "Bản trả lời gọn của đáp án";
   const tf = $("#toFull"); if (tf) tf.onclick = () => { updateField(P.card.id, tgt(), P.ai.banGon, "replace"); renderPractice(); toast("Đã thay " + tname() + " bằng bản trả lời gọn."); };
   const ta2 = $("#toFullAdd"); if (ta2) ta2.onclick = () => { updateField(P.card.id, tgt(), P.ai.banGon, "append"); renderPractice(); toast("Đã thêm bản trả lời gọn vào cuối " + tname() + "."); };
   const etc = $("#enToCard"); if (etc) etc.onclick = () => { updateField(P.card.id, "short_en", P.en, "replace"); renderPractice(); toast("Đã lưu vào Bản tiếng Anh soạn sẵn."); };
@@ -528,8 +536,16 @@ function considerBest(id, b) {
   if (!cur || x >= y) { S.best[id] = b; return true; }
   return false;
 }
+/* Latest Vietnamese condensed answer Claude wrote for each card (replaces the old "full answer" label) */
+function setGon(id, text, t) {
+  if (!text) return false;
+  const cur = S.gon[id];
+  if (cur && (cur.t || 0) >= t) return false;
+  S.gon[id] = { text: String(text).slice(0, 3000), t }; return true;
+}
+const gonFor = c => c.full || ""; // show only the model answer (with edits you applied), never Claude's condensed answer automatically
 function backfillBest() {
-  S.best = S.best || {};
+  S.best = S.best || {}; S.gon = S.gon || {};
   let ch = false;
   S.hist.slice().reverse().forEach(h => { if (!S.best[h.id] || (S.best[h.id].t || 0) < h.t) ch = considerBest(h.id, { ans: h.ans, score: h.ai && h.ai.diem ? h.ai.diem.total : null, g: h.g, t: h.t, lang: h.lang, src: h.ai ? h.ai.src || "Claude" : "", banGon: h.ai ? h.ai.banGon || "" : "" }) || ch; });
   return ch;
@@ -609,7 +625,7 @@ function bestItemsHtml() {
     const b = S.best[c.id];
     return `<details class="bl"><summary><div class="meta" style="display:inline-flex"><span class="chip">${esc(c.group || "Khác")}</span>${b ? (b.score != null ? scoreChip({ total: b.score }) : `<span class="chip">${["Sai", "Thiếu ý", "Đúng"][b.g] || "Đã trả lời"}</span>`) : '<span class="chip">Chưa trả lời</span>'}</div> ${fmt(c.q)}</summary>
       <div class="blocks" style="margin-top:8px">${b ? `<div class="block ai"><h3>Câu trả lời tốt nhất của bạn</h3><p class="hint">${esc(bestMeta(b))}</p><p>${fmt(b.ans)}</p></div>` : ""}
-      ${BL.model ? (c.short ? blk("Ý ngắn", c.short) : "") + (c.full ? blk("Ý đầy đủ", c.full) : "") : ""}
+      ${BL.model ? (c.short ? blk("Ý ngắn", c.short) : "") + (gonFor(c) ? blk("Bản trả lời gọn", gonFor(c)) : "") : ""}
       <div class="row"><button data-go="${esc(c.id)}">Luyện câu này</button></div></div></details>`;
   }).join("")}</div>${list.length > BL.n ? `<div class="row"><button class="ghost" id="blMore">Hiện thêm (còn ${list.length - BL.n} câu)</button></div>` : ""}`;
 }
@@ -643,7 +659,7 @@ function buildBestHtml() {
   const filt = [BL.g ? "Nhóm " + BL.g : "Tất cả nhóm", BL.q ? "tìm “" + BL.q + "”" : "", BL.only ? "chỉ câu đã trả lời" : ""].filter(Boolean).join(" · ");
   const item = c => { const b = S.best[c.id]; return `<article><div class="m">${esc(c.topic || "")}${b && b.score != null ? ` · <b class="s ${scoreCls(b.score)}">${b.score}/10</b>` : ""}</div><h3>${fmt(c.q)}</h3>
     ${b ? `<div class="ans"><h4>Câu trả lời tốt nhất của bạn</h4><p class="m">${esc(bestMeta(b))}</p><p>${fmt(b.ans)}</p></div>` : `<p class="m">Chưa trả lời.</p>`}
-    ${BL.model ? sec("Ý ngắn", c.short) + sec("Ý đầy đủ", c.full) : ""}</article>`; };
+    ${BL.model ? sec("Ý ngắn", c.short) + sec("Bản trả lời gọn", gonFor(c)) : ""}</article>`; };
   return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Câu trả lời tốt nhất – Phỏng vấn .NET</title>
 <style>
@@ -696,7 +712,7 @@ function buildExportHtml(scope) {
     const ai = lastAi(c.id);
     return `<article><div class="m">${esc(c.topic || "")}${c.prio ? " · Ưu tiên " + esc(c.prio) : ""} · ${esc(st(c.id))}${c.custom ? " · Của bạn" : ""}</div>
       <h3>${fmt(c.q)}</h3>${c.q_en ? `<p class="en">${fmt(c.q_en)}</p>` : ""}
-      ${sec("Ý ngắn", c.short)}${sec("Ý đầy đủ", c.full)}${sec("Lý thuyết", c.lt)}
+      ${sec("Ý ngắn", c.short)}${sec("Bản trả lời gọn", gonFor(c))}${sec("Lý thuyết", c.lt)}
       ${c.hs && c.hs.length ? `<h4>Hiểu sai thường gặp</h4><ul>${c.hs.map(x => `<li>${fmt(x)}</li>`).join("")}</ul>` : ""}
       ${c.kp && c.kp.length ? `<h4>Ý chính</h4><ul>${c.kp.map(a => `<li>${fmt(a[0])}${a.length > 1 ? ` <span class="alt">(${a.slice(1).map(fmt).join(", ")})</span>` : ""}</li>`).join("")}</ul>` : ""}
       ${sec("Bản tiếng Anh", c.short_en)}${sec("Ví dụ đời thường", c.life)}
@@ -740,7 +756,7 @@ async function doExport(scope, btn) {
 }
 
 /* ---------- Add cards ---------- */
-const PROMPT_TXT = "===================================================================\r\nPROMPT MẪU: NHỜ AI SOẠN CÂU HỎI ÔN PHỎNG VẤN .NET\r\nDùng với app \"Luyện Phỏng Vấn .NET\" (mục Thêm câu hỏi > Nhập từ AI khác)\r\n===================================================================\r\n\r\nCÁCH DÙNG\r\n1. Chọn MẪU A (AI tự nghĩ câu hỏi mới) hoặc MẪU B (bạn có sẵn câu hỏi, nhờ AI soạn đáp án).\r\n2. Copy từ dòng \"----- BẮT ĐẦU PROMPT -----\" đến \"----- HẾT PROMPT -----\".\r\n3. Thay các chỗ trong [NGOẶC VUÔNG] bằng nội dung của bạn.\r\n4. Dán vào ChatGPT, Claude, Gemini...\r\n5. Copy nguyên phần JSON AI trả về, dán vào ô \"Nhập từ AI khác\" trong app rồi bấm Nhập.\r\n   (App tự bỏ qua câu trùng với câu đã có.)\r\n\r\nCÁC NHÓM ĐANG CÓ TRONG APP (ghi đúng tên để câu mới vào đúng nhóm)\r\n- C# nền tảng   : ngôn ngữ C#, OOP, collections, LINQ, async, SQL và JS cơ bản\r\n- Nền tảng .NET : runtime, CLR, hosting, configuration, logging, hiệu năng\r\n- ASP.NET Core  : HTTP/REST, middleware, DI, MVC, HttpClient, validation\r\n- Dữ liệu       : SQL, index, transaction, EF Core, Dapper, tối ưu truy vấn\r\n- Kiến trúc     : microservices, clean architecture, cache, nhất quán dữ liệu\r\n- DevOps        : Git, Docker, CI/CD, test, log/metric/trace\r\n- Security      : xác thực, phân quyền, JWT, OAuth2, bảo vệ API\r\n- Tình huống    : sự cố production, deadline, làm việc nhóm (trả lời theo các bước)\r\n- Nghiệp vụ     : kể về dự án đã làm, tích hợp bên thứ ba, thanh toán, đối soát\r\nCó thể ghi tên nhóm mới, app sẽ tự tạo nhóm đó.\r\n\r\n\r\n-------------------------------------------------------------------\r\nMẪU A: AI TỰ NGHĨ CÂU HỎI MỚI THEO NHÓM\r\n-------------------------------------------------------------------\r\n----- BẮT ĐẦU PROMPT -----\r\nBạn là người phỏng vấn kỹ thuật .NET backend nhiều kinh nghiệm.\r\nHãy soạn [5] câu hỏi phỏng vấn hay gặp cho ứng viên khoảng [2 năm] kinh nghiệm.\r\n\r\nYêu cầu:\r\n- Nhóm: [ASP.NET Core]\r\n- Chủ đề muốn tập trung (bỏ trống nếu để AI tự chọn): [ví dụ: middleware, DI, caching]\r\n- Độ khó: [cơ bản / trung bình / nâng cao]\r\n- KHÔNG trùng các câu tôi đã có: [dán danh sách câu hoặc chủ đề đã có, hoặc ghi \"không có\"]\r\n- Viết tiếng Việt ngắn gọn, giữ nguyên thuật ngữ kỹ thuật tiếng Anh.\r\n- Nội dung phải chính xác về kỹ thuật, đúng với .NET 6 trở lên.\r\n- Không bịa tên công ty hay dự án cụ thể.\r\n\r\nChỉ trả về MỘT mảng JSON hợp lệ, không viết gì thêm trước hoặc sau. Mỗi phần tử có dạng:\r\n{\r\n  \"group\": \"tên nhóm, đúng như tôi ghi ở trên\",\r\n  \"topic\": \"chủ đề 1-4 từ\",\r\n  \"q\": \"câu hỏi bằng tiếng Việt\",\r\n  \"short\": \"ý ngắn 1-2 câu\",\r\n  \"full\": \"ý đầy đủ 3-5 câu, cách trả lời khi phỏng vấn\",\r\n  \"lt\": \"lý thuyết 3-5 câu: định nghĩa và cơ chế\",\r\n  \"hs\": [\"1-3 hiểu sai thường gặp, dạng: “hiểu sai”: cách hiểu đúng\"],\r\n  \"life\": \"ví dụ đời thường 1-2 câu\",\r\n  \"code\": \"0-6 dòng code C# hoặc SQL minh họa, để chuỗi rỗng nếu không cần\",\r\n  \"kp\": [[\"ý chính 1\", \"cách nói khác\", \"English phrase\"], [\"ý chính 2\", \"English phrase\"]],\r\n  \"q_en\": \"câu hỏi bằng tiếng Anh\",\r\n  \"short_en\": \"ý ngắn bằng tiếng Anh tự nhiên\",\r\n  \"prio\": \"Cao | Vừa | Thấp\"\r\n}\r\n\r\nQuy tắc cho \"kp\" (dùng để app tự chấm): 3-5 ý chính, mỗi ý là một mảng các cách nói\r\nngắn 2-4 từ mà ứng viên có thể dùng, có ít nhất một cách viết bằng tiếng Anh.\r\nQuy tắc cho \"prio\": Cao = gần như chắc chắn bị hỏi, Vừa = hay gặp, Thấp = ít gặp.\r\nTrong chuỗi JSON, xuống dòng viết là \\n, dấu nháy kép viết là \\\".\r\n----- HẾT PROMPT -----\r\n\r\n\r\n-------------------------------------------------------------------\r\nMẪU B: TÔI CÓ SẴN CÂU HỎI, NHỜ AI SOẠN ĐÁP ÁN\r\n-------------------------------------------------------------------\r\n----- BẮT ĐẦU PROMPT -----\r\nBạn là người phỏng vấn kỹ thuật .NET backend nhiều kinh nghiệm.\r\nHãy soạn thẻ ôn tập cho từng câu hỏi dưới đây, dành cho ứng viên khoảng [2 năm] kinh nghiệm.\r\n\r\nNhóm: [Dữ liệu]\r\nDanh sách câu hỏi (mỗi dòng một câu):\r\n[Câu hỏi 1]\r\n[Câu hỏi 2]\r\n[Câu hỏi 3]\r\n\r\nYêu cầu:\r\n- Giữ nguyên câu hỏi của tôi trong trường \"q\", chỉ sửa lỗi chính tả nếu có.\r\n- Viết tiếng Việt ngắn gọn, giữ nguyên thuật ngữ kỹ thuật tiếng Anh.\r\n- Nội dung phải chính xác về kỹ thuật, đúng với .NET 6 trở lên.\r\n- Nếu câu hỏi thuộc nhóm \"Nghiệp vụ\" hoặc \"Tình huống\": phần \"full\" là khung trả lời\r\n  theo các bước (bối cảnh, việc đã làm, kết quả), không bịa số liệu hay tên dự án.\r\n\r\nChỉ trả về MỘT mảng JSON hợp lệ, không viết gì thêm trước hoặc sau, mỗi câu hỏi một phần tử,\r\nđúng thứ tự tôi đưa. Mỗi phần tử có dạng:\r\n{\r\n  \"group\": \"tên nhóm\",\r\n  \"topic\": \"chủ đề 1-4 từ\",\r\n  \"q\": \"câu hỏi\",\r\n  \"short\": \"ý ngắn 1-2 câu\",\r\n  \"full\": \"ý đầy đủ 3-5 câu, cách trả lời khi phỏng vấn\",\r\n  \"lt\": \"lý thuyết 3-5 câu: định nghĩa và cơ chế\",\r\n  \"hs\": [\"1-3 hiểu sai thường gặp, dạng: “hiểu sai”: cách hiểu đúng\"],\r\n  \"life\": \"ví dụ đời thường 1-2 câu\",\r\n  \"code\": \"0-6 dòng code C# hoặc SQL minh họa, để chuỗi rỗng nếu không cần\",\r\n  \"kp\": [[\"ý chính 1\", \"cách nói khác\", \"English phrase\"], [\"ý chính 2\", \"English phrase\"]],\r\n  \"q_en\": \"câu hỏi bằng tiếng Anh\",\r\n  \"short_en\": \"ý ngắn bằng tiếng Anh tự nhiên\",\r\n  \"prio\": \"Cao | Vừa | Thấp\"\r\n}\r\n\r\nQuy tắc cho \"kp\": 3-5 ý chính, mỗi ý là một mảng các cách nói ngắn 2-4 từ,\r\ncó ít nhất một cách viết bằng tiếng Anh.\r\nTrong chuỗi JSON, xuống dòng viết là \\n, dấu nháy kép viết là \\\".\r\n----- HẾT PROMPT -----\r\n\r\n\r\n-------------------------------------------------------------------\r\nGIẢI THÍCH CÁC TRƯỜNG (để tự sửa tay khi cần)\r\n-------------------------------------------------------------------\r\ngroup     Nhóm câu hỏi, dùng để lọc khi luyện.            BẮT BUỘC nên có\r\ntopic     Chủ đề ngắn, hiện thành nhãn trên thẻ.\r\nq         Câu hỏi tiếng Việt.                               BẮT BUỘC\r\nshort     Ý ngắn, câu trả lời 1-2 câu.\r\nfull      Ý đầy đủ, câu trả lời khi phỏng vấn.\r\nlt        Lý thuyết nền: định nghĩa, cơ chế.\r\nhs        Danh sách các hiểu sai thường gặp.\r\nlife      Ví dụ đời thường cho dễ nhớ.\r\ncode      Code minh họa.\r\nkp        Ý chính để app chấm bằng checklist khi không có Claude.\r\nq_en      Câu hỏi tiếng Anh (dùng khi luyện trả lời bằng English).\r\nshort_en  Ý ngắn tiếng Anh.\r\nprio      Mức ưu tiên: Cao, Vừa hoặc Thấp.\r\n\r\nMẸO\r\n- Muốn nhiều câu một lúc: tăng số câu ở MẪU A, nhưng mỗi lần 5-10 câu thì AI viết kỹ hơn.\r\n- Nếu AI trả về JSON lỗi, nhắc lại: \"Chỉ trả về mảng JSON hợp lệ, không có chữ nào khác.\"\r\n- Luôn đọc lại đáp án trước khi luyện: AI vẫn có thể sai chi tiết kỹ thuật.\r\n";
+const PROMPT_TXT = "===================================================================\r\nPROMPT MẪU: NHỜ AI SOẠN CÂU HỎI ÔN PHỎNG VẤN .NET\r\nDùng với app \"Luyện Phỏng Vấn .NET\" (mục Thêm câu hỏi > Nhập từ AI khác)\r\n===================================================================\r\n\r\nCÁCH DÙNG\r\n1. Chọn MẪU A (AI tự nghĩ câu hỏi mới) hoặc MẪU B (bạn có sẵn câu hỏi, nhờ AI soạn đáp án).\r\n2. Copy từ dòng \"----- BẮT ĐẦU PROMPT -----\" đến \"----- HẾT PROMPT -----\".\r\n3. Thay các chỗ trong [NGOẶC VUÔNG] bằng nội dung của bạn.\r\n4. Dán vào ChatGPT, Claude, Gemini...\r\n5. Copy nguyên phần JSON AI trả về, dán vào ô \"Nhập từ AI khác\" trong app rồi bấm Nhập.\r\n   (App tự bỏ qua câu trùng với câu đã có.)\r\n\r\nCÁC NHÓM ĐANG CÓ TRONG APP (ghi đúng tên để câu mới vào đúng nhóm)\r\n- C# nền tảng   : ngôn ngữ C#, OOP, collections, LINQ, async, SQL và JS cơ bản\r\n- Nền tảng .NET : runtime, CLR, hosting, configuration, logging, hiệu năng\r\n- ASP.NET Core  : HTTP/REST, middleware, DI, MVC, HttpClient, validation\r\n- Dữ liệu       : SQL, index, transaction, EF Core, Dapper, tối ưu truy vấn\r\n- Kiến trúc     : microservices, clean architecture, cache, nhất quán dữ liệu\r\n- DevOps        : Git, Docker, CI/CD, test, log/metric/trace\r\n- Security      : xác thực, phân quyền, JWT, OAuth2, bảo vệ API\r\n- Tình huống    : sự cố production, deadline, làm việc nhóm (trả lời theo các bước)\r\n- Nghiệp vụ     : kể về dự án đã làm, tích hợp bên thứ ba, thanh toán, đối soát\r\n- Azure         : Functions, Storage, Service Bus, mạng, Entra ID, Key Vault\r\n- Frontend      : DOM, JavaScript, React, Tailwind, Zustand\r\nCó thể ghi tên nhóm mới, app sẽ tự tạo nhóm đó.\r\n\r\n\r\n-------------------------------------------------------------------\r\nMẪU A: AI TỰ NGHĨ CÂU HỎI MỚI THEO NHÓM\r\n-------------------------------------------------------------------\r\n----- BẮT ĐẦU PROMPT -----\r\nBạn là người phỏng vấn kỹ thuật .NET backend nhiều kinh nghiệm.\r\nHãy soạn [5] câu hỏi phỏng vấn hay gặp cho ứng viên khoảng [2 năm] kinh nghiệm.\r\n\r\nYêu cầu:\r\n- Nhóm: [ASP.NET Core]\r\n- Chủ đề muốn tập trung (bỏ trống nếu để AI tự chọn): [ví dụ: middleware, DI, caching]\r\n- Độ khó: [cơ bản / trung bình / nâng cao]\r\n- KHÔNG trùng các câu tôi đã có: [dán danh sách câu hoặc chủ đề đã có, hoặc ghi \"không có\"]\r\n- Viết tiếng Việt ngắn gọn, giữ nguyên thuật ngữ kỹ thuật tiếng Anh.\r\n- Nội dung phải chính xác về kỹ thuật, đúng với .NET 6 trở lên.\r\n- Không bịa tên công ty hay dự án cụ thể.\r\n\r\nChỉ trả về MỘT mảng JSON hợp lệ, không viết gì thêm trước hoặc sau. Mỗi phần tử có dạng:\r\n{\r\n  \"group\": \"tên nhóm, đúng như tôi ghi ở trên\",\r\n  \"topic\": \"chủ đề 1-4 từ\",\r\n  \"q\": \"câu hỏi bằng tiếng Việt\",\r\n  \"short\": \"ý ngắn 1-2 câu\",\r\n  \"full\": \"bản trả lời gọn 3-5 câu, cách trả lời khi phỏng vấn\",\r\n  \"lt\": \"lý thuyết 3-5 câu: định nghĩa và cơ chế\",\r\n  \"hs\": [\"1-3 hiểu sai thường gặp, dạng: “hiểu sai”: cách hiểu đúng\"],\r\n  \"life\": \"ví dụ đời thường 1-2 câu\",\r\n  \"code\": \"0-6 dòng code C# hoặc SQL minh họa, để chuỗi rỗng nếu không cần\",\r\n  \"kp\": [[\"ý chính 1\", \"cách nói khác\", \"English phrase\"], [\"ý chính 2\", \"English phrase\"]],\r\n  \"q_en\": \"câu hỏi bằng tiếng Anh\",\r\n  \"short_en\": \"ý ngắn bằng tiếng Anh tự nhiên\",\r\n  \"prio\": \"Cao | Vừa | Thấp\"\r\n}\r\n\r\nQuy tắc cho \"kp\" (dùng để app tự chấm): 3-5 ý chính, mỗi ý là một mảng các cách nói\r\nngắn 2-4 từ mà ứng viên có thể dùng, có ít nhất một cách viết bằng tiếng Anh.\r\nQuy tắc cho \"prio\": Cao = gần như chắc chắn bị hỏi, Vừa = hay gặp, Thấp = ít gặp.\r\nTrong chuỗi JSON, xuống dòng viết là \\n, dấu nháy kép viết là \\\".\r\n----- HẾT PROMPT -----\r\n\r\n\r\n-------------------------------------------------------------------\r\nMẪU B: TÔI CÓ SẴN CÂU HỎI, NHỜ AI SOẠN ĐÁP ÁN\r\n-------------------------------------------------------------------\r\n----- BẮT ĐẦU PROMPT -----\r\nBạn là người phỏng vấn kỹ thuật .NET backend nhiều kinh nghiệm.\r\nHãy soạn thẻ ôn tập cho từng câu hỏi dưới đây, dành cho ứng viên khoảng [2 năm] kinh nghiệm.\r\n\r\nNhóm: [Dữ liệu]\r\nDanh sách câu hỏi (mỗi dòng một câu):\r\n[Câu hỏi 1]\r\n[Câu hỏi 2]\r\n[Câu hỏi 3]\r\n\r\nYêu cầu:\r\n- Giữ nguyên câu hỏi của tôi trong trường \"q\", chỉ sửa lỗi chính tả nếu có.\r\n- Viết tiếng Việt ngắn gọn, giữ nguyên thuật ngữ kỹ thuật tiếng Anh.\r\n- Nội dung phải chính xác về kỹ thuật, đúng với .NET 6 trở lên.\r\n- Nếu câu hỏi thuộc nhóm \"Nghiệp vụ\" hoặc \"Tình huống\": phần \"full\" là khung trả lời\r\n  theo các bước (bối cảnh, việc đã làm, kết quả), không bịa số liệu hay tên dự án.\r\n\r\nChỉ trả về MỘT mảng JSON hợp lệ, không viết gì thêm trước hoặc sau, mỗi câu hỏi một phần tử,\r\nđúng thứ tự tôi đưa. Mỗi phần tử có dạng:\r\n{\r\n  \"group\": \"tên nhóm\",\r\n  \"topic\": \"chủ đề 1-4 từ\",\r\n  \"q\": \"câu hỏi\",\r\n  \"short\": \"ý ngắn 1-2 câu\",\r\n  \"full\": \"bản trả lời gọn 3-5 câu, cách trả lời khi phỏng vấn\",\r\n  \"lt\": \"lý thuyết 3-5 câu: định nghĩa và cơ chế\",\r\n  \"hs\": [\"1-3 hiểu sai thường gặp, dạng: “hiểu sai”: cách hiểu đúng\"],\r\n  \"life\": \"ví dụ đời thường 1-2 câu\",\r\n  \"code\": \"0-6 dòng code C# hoặc SQL minh họa, để chuỗi rỗng nếu không cần\",\r\n  \"kp\": [[\"ý chính 1\", \"cách nói khác\", \"English phrase\"], [\"ý chính 2\", \"English phrase\"]],\r\n  \"q_en\": \"câu hỏi bằng tiếng Anh\",\r\n  \"short_en\": \"ý ngắn bằng tiếng Anh tự nhiên\",\r\n  \"prio\": \"Cao | Vừa | Thấp\"\r\n}\r\n\r\nQuy tắc cho \"kp\": 3-5 ý chính, mỗi ý là một mảng các cách nói ngắn 2-4 từ,\r\ncó ít nhất một cách viết bằng tiếng Anh.\r\nTrong chuỗi JSON, xuống dòng viết là \\n, dấu nháy kép viết là \\\".\r\n----- HẾT PROMPT -----\r\n\r\n\r\n-------------------------------------------------------------------\r\nGIẢI THÍCH CÁC TRƯỜNG (để tự sửa tay khi cần)\r\n-------------------------------------------------------------------\r\ngroup     Nhóm câu hỏi, dùng để lọc khi luyện.            BẮT BUỘC nên có\r\ntopic     Chủ đề ngắn, hiện thành nhãn trên thẻ.\r\nq         Câu hỏi tiếng Việt.                               BẮT BUỘC\r\nshort     Ý ngắn, câu trả lời 1-2 câu.\r\nfull      Bản trả lời gọn, câu trả lời khi phỏng vấn.\r\nlt        Lý thuyết nền: định nghĩa, cơ chế.\r\nhs        Danh sách các hiểu sai thường gặp.\r\nlife      Ví dụ đời thường cho dễ nhớ.\r\ncode      Code minh họa.\r\nkp        Ý chính để app chấm bằng checklist khi không có Claude.\r\nq_en      Câu hỏi tiếng Anh (dùng khi luyện trả lời bằng English).\r\nshort_en  Ý ngắn tiếng Anh.\r\nprio      Mức ưu tiên: Cao, Vừa hoặc Thấp.\r\n\r\nMẸO\r\n- Muốn nhiều câu một lúc: tăng số câu ở MẪU A, nhưng mỗi lần 5-10 câu thì AI viết kỹ hơn.\r\n- Nếu AI trả về JSON lỗi, nhắc lại: \"Chỉ trả về mảng JSON hợp lệ, không có chữ nào khác.\"\r\n- Luôn đọc lại đáp án trước khi luyện: AI vẫn có thể sai chi tiết kỹ thuật.\r\n";
 const GROUP_HINT = {
   "C# nền tảng": "ngôn ngữ C#, OOP, collections, LINQ, async, SQL và JavaScript cơ bản",
   "Nền tảng .NET": "runtime, CLR, hosting, configuration, logging, hiệu năng của .NET",
@@ -750,7 +766,9 @@ const GROUP_HINT = {
   "DevOps": "Git, Docker, CI/CD, test, log/metric/trace",
   "Security": "xác thực, phân quyền, JWT, OAuth2, bảo vệ API",
   "Tình huống": "câu hỏi tình huống thực tế (sự cố production, deadline, làm việc nhóm); đáp án trình bày theo các bước xử lý",
-  "Nghiệp vụ": "câu hỏi về dự án đã làm (tích hợp bên thứ ba, thanh toán, đối soát); đáp án là khung kể bối cảnh, việc đã làm, kết quả, không bịa số liệu"
+  "Nghiệp vụ": "câu hỏi về dự án đã làm (tích hợp bên thứ ba, thanh toán, đối soát); đáp án là khung kể bối cảnh, việc đã làm, kết quả, không bịa số liệu",
+  "Azure": "dịch vụ Azure: compute, Functions, Storage, Service Bus, mạng, Entra ID, managed identity, Key Vault",
+  "Frontend": "DOM, JavaScript, React, Tailwind CSS, Zustand"
 };
 let editId = null, assistBusy = false;
 const F = ["group", "topic", "q", "short", "full", "lt", "hs", "life", "code", "kp", "q_en", "short_en", "prio"];
@@ -769,7 +787,7 @@ function renderAdd(keep) {
     ${fld("q", "Câu hỏi", "ta", aiOn() ? "Để trống để Claude tự đề xuất, hoặc gõ câu của bạn" : "Ví dụ: Vì sao nên dùng IHttpClientFactory?")}
     <div class="controls">${fld("group", "Nhóm", "", "Chọn hoặc gõ nhóm mới")}${fld("topic", "Chủ đề", "", "Ví dụ: HttpClient")}
       <label class="f" for="f_prio">Ưu tiên<select id="f_prio">${["Cao", "Vừa", "Thấp"].map(p => `<option ${cur.prio === p ? "selected" : ""}>${p}</option>`).join("")}</select></label></div>
-    ${fld("short", "Ý ngắn", "ta")}${fld("full", "Ý đầy đủ", "ta")}
+    ${fld("short", "Ý ngắn", "ta")}${fld("full", "Bản trả lời gọn", "ta")}
     ${fld("lt", "Lý thuyết", "ta", "Định nghĩa và cơ chế, 3-5 câu")}${fld("hs", "Hiểu sai thường gặp, mỗi ý một dòng", "ta", "“Hai await liên tiếp chạy song song”: sai, chúng chạy tuần tự.")}
     ${fld("kp", "Ý chính, mỗi ý một dòng, các cách nói khác nhau cách bằng /", "ta", "trả thread về pool / giải phóng thread / release thread\nstate machine")}
     ${fld("life", "Ví dụ đời thường", "ta")}${fld("code", "Code minh họa", "ta")}
@@ -940,13 +958,19 @@ function renderSettings() {
     <label class="row" for="sNoAI" style="gap:8px;cursor:pointer"><input type="checkbox" id="sNoAI" ${st.noAI ? "checked" : ""}> Không dùng Claude, chỉ chấm bằng checklist</label>
     <p class="hint">Thay đổi được lưu ngay. Nhóm và ngôn ngữ cũng đổi được ở trang Luyện.</p>
   </section>
+  <section class="card"><h2>Câu mới mỗi ngày</h2>
+    <div class="controls">
+      <label class="f" for="sNew">Số câu mới mỗi ngày<input type="number" id="sNew" min="0" max="50" step="1" value="${newPerDay()}" inputmode="numeric"></label>
+      <div class="f" style="align-self:end"><span class="hint">Hôm nay đã làm <b>${newToday()}</b> câu mới · còn ${allCards().filter(c => !S.srs[c.id]).length} câu chưa luyện</span></div>
+    </div>
+    <p class="hint">Mỗi ngày, câu mới được đưa lên trước câu đến hạn cho tới khi đủ số này, sau đó mới tới câu ôn lại. Muốn thêm thì bấm "Lấy câu mới" ở trang Luyện. Đặt 0 nếu chỉ muốn gặp câu mới khi đã ôn hết câu đến hạn. Lưu ngay khi đổi.</p>
+  </section>
   <section class="card"><h2>Lịch ôn</h2>
     <div class="controls">
       <label class="f" for="sInts">Khoảng giãn khi trả lời Đúng (ngày)<input type="text" id="sInts" value="${esc(ints().join(", "))}" inputmode="numeric"></label>
-      <label class="f" for="sNew">Số câu mới mỗi ngày (0 là không giới hạn)<input type="text" id="sNew" value="${newPerDay()}" inputmode="numeric"></label>
     </div>
     <p class="hint">Sai thì gặp lại trong ngày, Thiếu ý thì gặp lại ngày mai. Mỗi lần Đúng, câu được giãn sang mốc kế tiếp trong danh sách trên.</p>
-    <div class="row"><button class="primary" id="sSaveInt">Lưu lịch ôn</button><button class="ghost" id="sResetInt">Về mặc định (1, 3, 7, 14, 30, 60; không giới hạn)</button></div>
+    <div class="row"><button class="primary" id="sSaveInt">Lưu lịch ôn</button><button class="ghost" id="sResetInt">Về mặc định (1, 3, 7, 14, 30, 60)</button></div>
   </section>
   <section class="card"><h2>Xuất và nhập tiến trình</h2>
     <p class="hint">File .json gồm lịch ôn (${nSeen} câu đã luyện), lịch sử ${S.hist.length} lần trả lời kèm nhận xét Claude, câu trả lời tốt nhất, kết quả trắc nghiệm, cài đặt, ${nMine} câu bạn tự thêm và các đáp án bạn đã sửa. Dùng để sao lưu, hoặc chuyển sang máy khác hay bản deploy ngoài claude.ai.</p>
@@ -964,14 +988,18 @@ function renderSettings() {
   $("#sGroup").onchange = e => { set("group", e.target.value); P.card = null; };
   $("#sTier").onchange = e => set("tier", e.target.value);
   $("#sNoAI").onchange = e => set("noAI", e.target.checked);
+  $("#sNew").onchange = e => {
+    const n = Number(String(e.target.value).trim());
+    if (!Number.isInteger(n) || n < 0 || n > 50) { toast("Số câu mới mỗi ngày phải là số nguyên từ 0 đến 50."); e.target.value = newPerDay(); return; }
+    if (S.set.newPerDay === n) return; S.set.newPerDay = n; save();
+    toast(n ? `Đã lưu: mỗi ngày ${n} câu mới.` : "Đã lưu: câu mới chỉ ra khi hết câu đến hạn.");
+  };
   $("#sSaveInt").onclick = () => {
     const I = $("#sInts").value.split(/[\s,;]+/).filter(Boolean).map(Number);
-    const n = Number($("#sNew").value.trim() || 0);
     if (!I.length || I.length > 12 || I.some(x => !Number.isInteger(x) || x < 1 || x > 365) || I.some((x, i) => i && x < I[i - 1])) { toast("Khoảng giãn phải là 1–12 số nguyên từ 1 đến 365, tăng dần, ví dụ 1, 3, 7, 14."); return; }
-    if (!Number.isInteger(n) || n < 0 || n > 200) { toast("Số câu mới mỗi ngày phải là số nguyên từ 0 đến 200."); return; }
-    S.set.ints = I; S.set.newPerDay = n; save(); toast("Đã lưu lịch ôn. Áp dụng từ lần chấm tiếp theo."); renderSettings();
+    S.set.ints = I; save(); toast("Đã lưu lịch ôn. Áp dụng từ lần chấm tiếp theo."); renderSettings();
   };
-  $("#sResetInt").onclick = () => { delete S.set.ints; delete S.set.newPerDay; save(); toast("Đã về lịch ôn mặc định."); renderSettings(); };
+  $("#sResetInt").onclick = () => { delete S.set.ints; save(); toast("Đã về lịch ôn mặc định."); renderSettings(); };
   const bo = $("#bkOut"); if (bo) bo.onclick = () => exportProgress(bo);
   $("#bkIn").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) readBackup(f); };
   const ba = $("#bkApply"); if (ba) ba.onclick = applyBackup;

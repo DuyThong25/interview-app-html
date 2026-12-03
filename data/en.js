@@ -139,7 +139,6 @@ const KP_EN = {
 // Per-card field overrides applied on top of seed.json
 const OVERRIDES = {
 C012:{code:"const int MaxRetry = 3;\nstatic readonly ConcurrentDictionary<string, int>\n    Counters = new();\nreadonly ILogger _logger; // gán trong constructor"},
-C023:{full:"Event loop xử lý từng tác vụ, callback của Promise chạy trong microtask. `async/await` là cách viết gọn trên Promise. Với trang MVC, biết gọi AJAX hoặc `fetch`, và gắn antiforgery token khi POST."},
 C034:{code:"// Service A gọi service B qua HTTP\nvar res = await _orderClient\n    .CreateAsync(request, ct);"},
 };
 
