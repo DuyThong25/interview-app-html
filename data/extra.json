@@ -3037,6 +3037,132 @@
       "prio": "Thấp",
       "q_en": "How do you persist Zustand state to localStorage? How do you use middleware? How do you reset the store?",
       "short_en": "Use the persist middleware from zustand/middleware, with name as the localStorage key (the default storage). Other common middleware: devtools for Redux DevTools, immer for nested updates by direct assignment. Reset by keeping the initial state and calling set(initialState) or useStore.setState(initialState)."
+    },
+    {
+      "id": "C181",
+      "group": "ASP.NET Core",
+      "topic": "Forward proxy, reverse proxy",
+      "q": "Forward proxy khác reverse proxy thế nào? App .NET gọi API ra ngoài qua proxy công ty ra sao?",
+      "short": "Forward proxy đứng phía client, thay client đi ra ngoài (proxy công ty, lọc web, ẩn IP client). Reverse proxy đứng phía server, nhận request thay server rồi chuyển vào trong (Nginx, IIS, YARP, Application Gateway). HttpClient đi qua proxy bằng biến môi trường HTTPS_PROXY hoặc cấu hình WebProxy.",
+      "full": "Forward proxy đứng phía client và thay client đi ra ngoài, nên server bên kia chỉ thấy proxy; công ty hay dùng nó để kiểm soát và ghi lại truy cập Internet. Reverse proxy thì đứng phía server, nhận request thay cho server rồi chuyển vào trong, nên client không biết phía sau có bao nhiêu máy; nó lo TLS, cân bằng tải, định tuyến, như Nginx, IIS hay YARP. Khi app .NET phải gọi API đối tác qua proxy công ty, HttpClient mặc định đọc biến môi trường `HTTPS_PROXY`, `HTTP_PROXY`, và em đặt `NO_PROXY` cho các host nội bộ, nên thường không phải sửa code. Nếu cần cấu hình riêng cho một client thì em gắn `WebProxy` vào handler qua `ConfigurePrimaryHttpMessageHandler`.",
+      "lt": "Forward proxy: client biết và cấu hình dùng nó (thủ công, file PAC hoặc WPAD). Với HTTPS, client gửi lệnh `CONNECT host:443` để proxy mở đường hầm, proxy chỉ thấy tên host chứ không thấy nội dung, trừ khi công ty cài chứng chỉ gốc để giải mã (SSL inspection). Dùng để kiểm soát truy cập, cache, ghi log, đi ra Internet từ mạng kín. Reverse proxy: client tưởng đang nói chuyện với server thật; proxy kết thúc TLS, cân bằng tải, cache, chặn tấn công (WAF), định tuyến theo host và path, che kiến trúc nội bộ. Trong .NET, `HttpClient.DefaultProxy` đọc `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`; trên Windows nếu không có biến môi trường thì dùng cấu hình proxy của hệ thống. Có thể đặt riêng bằng `HttpClientHandler.Proxy = new WebProxy(...)`, kèm `Credentials` nếu proxy yêu cầu đăng nhập.",
+      "hs": [
+        "“Forward proxy đọc được hết nội dung HTTPS”: bình thường chỉ thấy tên host qua lệnh CONNECT; chỉ đọc được khi công ty cài chứng chỉ để giải mã, lúc đó app có thể báo lỗi chứng chỉ.",
+        "“Bị chặn bởi proxy thì tắt kiểm tra chứng chỉ SSL cho nhanh”: rất nguy hiểm; phải cấu hình proxy đúng hoặc thêm chứng chỉ gốc của công ty vào kho tin cậy."
+      ],
+      "life": "Forward proxy như người đi chợ hộ: người bán chỉ gặp người đi chợ, không biết chủ nhà là ai. Reverse proxy như lễ tân khách sạn: khách chỉ gặp lễ tân, không biết phòng nào đang xử lý yêu cầu của mình.",
+      "code": "builder.Services.AddHttpClient(\"partner\")\n    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler {\n        Proxy = new WebProxy(\"http://proxy.corp:8080\") { BypassProxyOnLocal = true },\n        UseProxy = true });\n// Hoặc không sửa code: HTTPS_PROXY=http://proxy.corp:8080, NO_PROXY=.internal",
+      "kp": [
+        [
+          "forward proxy",
+          "phía client"
+        ],
+        [
+          "reverse proxy",
+          "phía server"
+        ],
+        [
+          "HTTPS_PROXY",
+          "HTTP_PROXY",
+          "WebProxy"
+        ],
+        [
+          "NO_PROXY",
+          "nội bộ"
+        ],
+        [
+          "TLS",
+          "cân bằng tải",
+          "load balanc"
+        ]
+      ],
+      "prio": "Vừa",
+      "q_en": "What is the difference between a forward proxy and a reverse proxy? How does a .NET app call external APIs through a corporate proxy?",
+      "short_en": "A forward proxy sits on the client side and goes out on the client's behalf. A reverse proxy sits on the server side and receives requests on the server's behalf. HttpClient uses a proxy through the HTTPS_PROXY environment variable or a configured WebProxy."
+    },
+    {
+      "id": "C182",
+      "group": "Kiến trúc",
+      "topic": "API Gateway, YARP",
+      "q": "API Gateway là gì? Khác reverse proxy thế nào? YARP, Ocelot dùng ra sao?",
+      "short": "API Gateway là điểm vào duy nhất cho client gọi nhiều service phía sau: định tuyến, xác thực, giới hạn tần suất, gom kết quả, ghi log. Về bản chất nó là reverse proxy có thêm logic ở tầng ứng dụng. Trong .NET dùng YARP hoặc Ocelot; trên Azure có API Management.",
+      "full": "API Gateway là điểm vào duy nhất mà client gọi tới, gateway định tuyến request tới đúng service phía sau, nên client không cần biết từng service nằm ở đâu. Về bản chất nó là một reverse proxy, nhưng làm thêm những việc ở tầng ứng dụng như kiểm tra JWT, giới hạn tần suất gọi, CORS, gom kết quả từ nhiều service và ghi log tập trung. Trong .NET em dùng YARP, thư viện reverse proxy của Microsoft: khai báo route và cluster trong appsettings, rồi gọi `AddReverseProxy` và `MapReverseProxy`, cần thêm gì thì viết middleware ASP.NET Core như bình thường. Em giữ gateway thật mỏng, không đưa logic nghiệp vụ vào, và các service phía sau vẫn tự kiểm tra quyền.",
+      "lt": "Chức năng thường gặp: định tuyến theo host và path, xác thực một lần ở cửa (validate JWT), rate limiting, CORS, biến đổi request và response, gom nhiều lời gọi thành một (aggregation), cache, retry và circuit breaker, log, trace tập trung. Biến thể Backend for Frontend (BFF): mỗi loại client (web, mobile) một gateway riêng phù hợp nhu cầu của nó. Rủi ro: gateway là điểm lỗi duy nhất và có thể thành nút thắt, nên phải chạy nhiều instance; nếu nhồi logic nghiệp vụ vào thì gateway thành một khối khó bảo trì. YARP cấu hình bằng `Routes` (điều kiện khớp) và `Clusters` (danh sách địa chỉ đích, cân bằng tải, health check), có thể nạp cấu hình động. Ocelot cấu hình bằng `ocelot.json`, có sẵn aggregation và rate limit. Azure API Management là dịch vụ quản lý sẵn, có thêm cổng cho nhà phát triển, policy, versioning.",
+      "hs": [
+        "“Gateway đã kiểm tra token thì service phía sau không cần kiểm tra quyền”: service vẫn phải kiểm tra quyền trên tài nguyên, vì không nên mặc định tin mạng nội bộ.",
+        "“Đưa logic nghiệp vụ vào gateway cho tiện”: gateway sẽ thành nút thắt và mọi thay đổi đều phải deploy lại cửa vào chung."
+      ],
+      "life": "API Gateway như quầy lễ tân của tòa nhà văn phòng: kiểm tra thẻ ra vào, chỉ đường lên đúng tầng, khách không cần biết từng phòng nằm ở đâu.",
+      "code": "builder.Services.AddReverseProxy()\n    .LoadFromConfig(builder.Configuration.GetSection(\"ReverseProxy\"));\napp.MapReverseProxy();\n// appsettings.json\n// \"Routes\": { \"refund\": { \"ClusterId\": \"refund\", \"Match\": { \"Path\": \"/refund/{**rest}\" } } },\n// \"Clusters\": { \"refund\": { \"Destinations\": { \"d1\": { \"Address\": \"http://refund-api/\" } } } }",
+      "kp": [
+        [
+          "điểm vào",
+          "một cửa",
+          "entry point"
+        ],
+        [
+          "định tuyến",
+          "routing"
+        ],
+        [
+          "xác thực",
+          "JWT",
+          "authentication"
+        ],
+        [
+          "rate limit",
+          "giới hạn tần suất"
+        ],
+        [
+          "YARP",
+          "Ocelot",
+          "API Management"
+        ]
+      ],
+      "prio": "Vừa",
+      "q_en": "What is an API Gateway? How is it different from a reverse proxy? How do you use YARP or Ocelot?",
+      "short_en": "An API Gateway is the single entry point for clients calling many backend services: routing, authentication, rate limiting, aggregation and logging. It is essentially a reverse proxy with extra application-level logic. In .NET you use YARP or Ocelot; Azure offers API Management."
+    },
+    {
+      "id": "C183",
+      "group": "Kiến trúc",
+      "topic": "Proxy pattern",
+      "q": "Proxy pattern là gì? Khác Decorator thế nào? Trong .NET gặp ở đâu?",
+      "short": "Proxy là object đứng thay cho object thật, cùng interface, để kiểm soát việc truy cập: tải lười, kiểm tra quyền, gọi từ xa, cache. Decorator cũng bọc cùng interface nhưng mục đích là thêm tính năng. Trong .NET: lazy loading proxy của EF Core, Moq (Castle DynamicProxy), DispatchProxy, client của gRPC.",
+      "full": "Proxy pattern là dùng một object đứng thay cho object thật, implement cùng interface, để kiểm soát việc truy cập vào object thật. Có vài loại hay gặp: virtual proxy để tải lười, protection proxy để kiểm tra quyền, remote proxy để gọi qua mạng mà code vẫn như gọi hàm bình thường, và caching proxy. Về cấu trúc nó giống Decorator, nhưng khác ý đồ: Decorator để thêm tính năng và thường xếp chồng nhiều lớp, còn Proxy để kiểm soát truy cập và thường tự quản lý object thật. Trong .NET em gặp nó ở lazy loading proxy của EF Core, ở Moq dùng Castle DynamicProxy để tạo mock, và ở client sinh ra của gRPC.",
+      "lt": "Các loại proxy: virtual proxy (tạo object nặng chỉ khi cần), protection proxy (kiểm tra quyền trước khi gọi), remote proxy (che chi tiết gọi qua mạng, như client gRPC hay WCF), caching proxy, logging proxy. Dynamic proxy là class proxy được sinh ra lúc chạy: Castle DynamicProxy (Moq, NSubstitute dùng), `System.Reflection.DispatchProxy` có sẵn trong .NET; vì sinh class con hoặc implement interface nên chỉ chặn được member của interface hoặc member `virtual`. EF Core lazy loading proxies sinh class con của entity và override các navigation property `virtual` để tải dữ liệu khi được đọc. Proxy pattern và proxy server cùng một ý tưởng: đứng thay để kiểm soát, một ở mức object, một ở mức mạng.",
+      "hs": [
+        "“Moq mock được mọi method”: chỉ mock được interface hoặc member virtual, vì Moq dựa trên dynamic proxy.",
+        "“Proxy và Decorator giống hệt nhau”: cấu trúc gần giống, nhưng Proxy để kiểm soát truy cập, Decorator để thêm tính năng."
+      ],
+      "life": "Proxy như thư ký giám đốc: muốn gặp giám đốc phải qua thư ký, thư ký kiểm tra lịch hẹn, có khi trả lời thay luôn mà không cần làm phiền giám đốc.",
+      "code": "// Caching proxy: cùng interface với object thật\npublic class CachedRateProvider(IRateProvider real, IMemoryCache cache) : IRateProvider\n{\n    public Task<decimal> GetRateAsync(string currency) =>\n        cache.GetOrCreateAsync(currency, _ => real.GetRateAsync(currency))!;\n}",
+      "kp": [
+        [
+          "đứng thay",
+          "cùng interface"
+        ],
+        [
+          "kiểm soát truy cập",
+          "kiểm soát"
+        ],
+        [
+          "Decorator"
+        ],
+        [
+          "lazy",
+          "tải lười"
+        ],
+        [
+          "Moq",
+          "Castle",
+          "DispatchProxy",
+          "gRPC"
+        ]
+      ],
+      "prio": "Thấp",
+      "q_en": "What is the Proxy pattern? How is it different from Decorator? Where do you see it in .NET?",
+      "short_en": "A proxy stands in for the real object with the same interface to control access: lazy loading, permission checks, remote calls or caching. A decorator also wraps the same interface but its purpose is adding behavior. In .NET: EF Core lazy loading proxies, Moq (Castle DynamicProxy), DispatchProxy and gRPC clients."
     }
   ],
   "quiz": [
@@ -3598,6 +3724,45 @@
       ],
       "ans": 1,
       "explain": "Zustand gọn nhẹ; component đọc bằng selector, store dùng được cả ngoài React qua getState/setState."
+    },
+    {
+      "id": "T104",
+      "group": "ASP.NET Core",
+      "q": "Mạng công ty chỉ cho ra Internet qua proxy. App .NET chạy trong container cần gọi API đối tác. Cách nào không cần sửa code?",
+      "opts": [
+        "Đặt biến môi trường HTTPS_PROXY, và NO_PROXY cho các host nội bộ",
+        "Tắt kiểm tra chứng chỉ SSL",
+        "Chuyển sang gọi API bằng HTTP thường",
+        "Mở port 443 trên container"
+      ],
+      "ans": 0,
+      "explain": "HttpClient mặc định đọc HTTP_PROXY, HTTPS_PROXY và NO_PROXY. Tắt kiểm tra chứng chỉ hay bỏ HTTPS đều tạo lỗ hổng mà không giải quyết chuyện proxy."
+    },
+    {
+      "id": "T105",
+      "group": "ASP.NET Core",
+      "q": "Điểm khác chính giữa forward proxy và reverse proxy là gì?",
+      "opts": [
+        "Forward proxy đại diện cho client, reverse proxy đại diện cho server",
+        "Forward proxy chỉ dùng cho HTTP, reverse proxy cho HTTPS",
+        "Reverse proxy luôn chạy trên máy của người dùng",
+        "Hai loại giống nhau, chỉ khác tên gọi"
+      ],
+      "ans": 0,
+      "explain": "Forward proxy thay client đi ra ngoài nên server không thấy client thật. Reverse proxy nhận request thay server, như Nginx hay YARP, nên client không thấy kiến trúc phía sau."
+    },
+    {
+      "id": "T106",
+      "group": "Kiến trúc",
+      "q": "API Gateway đã kiểm tra JWT ở cửa vào. Service phía sau có cần kiểm tra quyền nữa không?",
+      "opts": [
+        "Không, gateway đã lo hết",
+        "Có, service vẫn phải kiểm tra quyền trên tài nguyên",
+        "Chỉ khi service mở ra Internet",
+        "Chỉ cần kiểm tra IP của gateway"
+      ],
+      "ans": 1,
+      "explain": "Gateway xác thực bạn là ai, nhưng quyền trên từng tài nguyên, như đơn này có phải của bạn không, vẫn phải kiểm tra trong service. Không nên mặc định tin mạng nội bộ."
     }
   ]
 }
