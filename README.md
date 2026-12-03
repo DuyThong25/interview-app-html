@@ -12,6 +12,7 @@ interview-app-html/
 │  ├─ en.js              Bản tiếng Anh của câu hỏi và ý chính
 │  ├─ theory1.js         Lý thuyết và các câu hay trả lời sai (phần 1)
 │  ├─ theory2.js         Lý thuyết và các câu hay trả lời sai (phần 2)
+│  ├─ extra.json         Câu hỏi và trắc nghiệm bổ sung, đã ở dạng hoàn chỉnh (thêm câu mới ở đây)
 │  └─ data.json          Sinh tự động bởi scripts/gen.js, không sửa tay
 ├─ src/
 │  └─ template.html      Giao diện và logic của app

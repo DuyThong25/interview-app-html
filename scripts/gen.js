@@ -21,6 +21,15 @@ const cards=seed.cards.map(c=>{
 });
 const extra=Object.keys(T).filter(id=>!seed.cards.some(c=>c.id===id));
 const quiz=seed.quiz.map(q=>({id:q.id,group:q.group,q:q.question,opts:[q.a,q.b,q.c,q.d],ans:"ABCD".indexOf(String(q.correct).trim().toUpperCase()),explain:q.explain}));
+// extra.json holds cards and quiz items already in final shape; each goes right after the last item of its group
+const added=require(path.join(DATA_DIR,"extra.json"));
+for(const [list,items] of [[cards,added.cards],[quiz,added.quiz]]){
+  for(const x of items){
+    if(list.some(y=>y.id===x.id)) throw new Error("Duplicate id in extra.json: "+x.id);
+    let j=-1; list.forEach((y,i)=>{if(y.group===x.group)j=i});
+    if(j<0) list.push(x); else list.splice(j+1,0,x);
+  }
+}
 const bad=/tripdata|LockHours|api-hub|agent-service|vna-service|VULogin|_bookingHandler|portal/i;
 const leaks=JSON.stringify(cards).match(new RegExp(bad,"gi"));
 const stray=JSON.stringify(cards.map(c=>[c.lt,...c.hs])).match(/\*\*[^*]*$|`[^`]*$/g);
